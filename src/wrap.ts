@@ -21,8 +21,9 @@ export function wrap<T extends object>(item: T, handler: ProxyHandler<T>, autoPa
 		} else {
 			if (handler.get) {
 				return handler.get(target, prop, receiver)
-			} else if (prop === 'bind') {
-				return () => receiver
+			} else if (prop === 'bind' && typeof item === 'function') {
+				return (thisArg: unknown, ...boundArgs: unknown[]) =>
+					wrapBound(item, handler, autoPassthrough, thisArg, boundArgs)
 			} else if (autoPassthrough) {
 				return passthroughGet(target, prop)
 			}
@@ -34,6 +35,22 @@ export function wrap<T extends object>(item: T, handler: ProxyHandler<T>, autoPa
 		}
 	}
 	return new Proxy(item, proxyHandler)
+}
+
+/** Binds `fn` and wraps the result, so that it stays instrumented and `unwrap` returns the bound original. */
+function wrapBound<T extends object>(
+	fn: T & Function,
+	handler: ProxyHandler<T>,
+	autoPassthrough: boolean,
+	thisArg: unknown,
+	boundArgs: unknown[],
+): T {
+	const receiver = unwrap(thisArg as object)
+	const boundHandler: ProxyHandler<T> = {
+		...handler,
+		apply: (_target, _thisArg, args) => handler.apply?.(fn, receiver, [...boundArgs, ...args]),
+	}
+	return wrap<T>(fn.bind(receiver, ...boundArgs), boundHandler, autoPassthrough)
 }
 
 export function unwrap<T extends object>(item: T): T {
