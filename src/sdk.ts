@@ -139,7 +139,8 @@ function createHandlerFlowFn<T extends Trigger, E extends Env, R extends any>(
 
 		const instrumentedTrigger = instrumentation.instrumentTrigger ? instrumentation.instrumentTrigger(trigger) : trigger
 
-		const tracer = trace.getTracer('handler') as WorkerTracer
+		const tracer = trace.getTracer('handler')
+		const workerTracer = tracer instanceof WorkerTracer ? tracer : undefined
 
 		const { name, options, context: spanContext } = instrumentation.getInitialSpanInfo(trigger)
 		const attrs = options.attributes || {}
@@ -150,6 +151,8 @@ function createHandlerFlowFn<T extends Trigger, E extends Env, R extends any>(
 
 		const parentContext = spanContext || api_context.active()
 		const result = tracer.startActiveSpan(name, options, parentContext, async (span) => {
+			const { traceId } = span.spanContext()
+			workerTracer?.retainTrace(traceId)
 			try {
 				const result = await handlerFn(instrumentedTrigger, proxiedEnv, proxiedCtx)
 
@@ -171,7 +174,7 @@ function createHandlerFlowFn<T extends Trigger, E extends Env, R extends any>(
 				throw error
 			} finally {
 				span.end()
-				context.waitUntil(exportSpans(span.spanContext().traceId, tracker))
+				context.waitUntil(exportSpans(traceId, tracker).finally(() => workerTracer?.releaseTrace(traceId)))
 			}
 		})
 

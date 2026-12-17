@@ -27,7 +27,13 @@ export interface HandlerInstrumentation<T extends Trigger, R extends any> {
 	executionFailed?: (span: Span, trigger: T, error?: any) => void
 }
 
-export type TraceFlushableSpanProcessor = SpanProcessor & { forceFlush: (traceId?: string) => Promise<void> }
+export type TraceFlushableSpanProcessor = SpanProcessor & {
+	forceFlush: (traceId?: string) => Promise<void>
+	/** Called when a handler invocation starts to use a trace. Invocations in the same isolate can share one. */
+	retainTrace?: (traceId: string) => void
+	/** Called once per `retainTrace`, when the invocation and its `waitUntil` work are done and flushed. */
+	releaseTrace?: (traceId: string) => void
+}
 
 export interface HandlerConfig {
 	fetch?: FetchHandlerConfig

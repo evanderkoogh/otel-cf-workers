@@ -20,6 +20,7 @@ class TraceState {
 	private exportPromises: Promise<void>[] = []
 	private localRootSpan?: ReadableSpan
 	private traceDecision?: boolean
+	private invocations = 0
 
 	constructor(exporter: SpanExporter) {
 		this.exporter = exporter
@@ -67,6 +68,16 @@ class TraceState {
 		}
 	}
 
+	retain(): void {
+		this.invocations++
+	}
+
+	/** Returns whether the state can be dropped: no invocation uses the trace and it has no spans left to export. */
+	release(): boolean {
+		this.invocations--
+		return this.invocations === 0 && this.inprogressSpans.size === 0 && this.unexportedSpans.length === 0
+	}
+
 	private isSpanInProgress(span: ReadableSpan) {
 		return this.inprogressSpans.has(span.spanContext().spanId)
 	}
@@ -107,6 +118,16 @@ export class BatchTraceSpanProcessor implements TraceFlushableSpanProcessor {
 	onEnd(span: ReadableSpan): void {
 		const traceId = span.spanContext().traceId
 		this.getTraceState(traceId).endSpan(span)
+	}
+
+	retainTrace(traceId: traceId): void {
+		this.getTraceState(traceId).retain()
+	}
+
+	releaseTrace(traceId: traceId): void {
+		if (this.traces[traceId]?.release()) {
+			delete this.traces[traceId]
+		}
 	}
 
 	async forceFlush(traceId?: traceId): Promise<void> {
