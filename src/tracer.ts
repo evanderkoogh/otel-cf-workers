@@ -48,6 +48,14 @@ export class WorkerTracer implements Tracer {
 		await Promise.allSettled(promises)
 	}
 
+	retainTrace(traceId: string) {
+		this.spanProcessors.forEach((spanProcessor) => spanProcessor.retainTrace?.(traceId))
+	}
+
+	releaseTrace(traceId: string) {
+		this.spanProcessors.forEach((spanProcessor) => spanProcessor.releaseTrace?.(traceId))
+	}
+
 	addToResource(extra: Resource) {
 		this.resource.merge(extra)
 	}
